@@ -14,16 +14,216 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      daily_responses: {
+        Row: {
+          created_at: string
+          id: string
+          required: boolean
+          response_date: string
+          source: string
+          thali_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          required: boolean
+          response_date: string
+          source?: string
+          thali_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          required?: boolean
+          response_date?: string
+          source?: string
+          thali_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daily_responses_thali_id_fkey"
+            columns: ["thali_id"]
+            isOneToOne: false
+            referencedRelation: "thalis"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      daily_settings: {
+        Row: {
+          created_at: string
+          cutoff_time: string
+          is_active: boolean
+          meal_name: string
+          menu_date: string
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          cutoff_time?: string
+          is_active?: boolean
+          meal_name?: string
+          menu_date: string
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          cutoff_time?: string
+          is_active?: boolean
+          meal_name?: string
+          menu_date?: string
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      families: {
+        Row: {
+          area: string | null
+          created_at: string
+          full_name: string
+          id: string
+          is_demo: boolean
+          mobile: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          area?: string | null
+          created_at?: string
+          full_name: string
+          id?: string
+          is_demo?: boolean
+          mobile: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          area?: string | null
+          created_at?: string
+          full_name?: string
+          id?: string
+          is_demo?: boolean
+          mobile?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      otp_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          mobile: string
+        }
+        Insert: {
+          attempts?: number
+          code_hash: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          mobile: string
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          mobile?: string
+        }
+        Relationships: []
+      }
+      thalis: {
+        Row: {
+          created_at: string
+          family_id: string
+          id: string
+          is_active: boolean
+          label: string | null
+          thali_number: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          family_id: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          thali_number: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          family_id?: string
+          id?: string
+          is_active?: boolean
+          label?: string | null
+          thali_number?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thalis_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      owns_family: { Args: { _family_id: string }; Returns: boolean }
+      owns_thali: { Args: { _thali_id: string }; Returns: boolean }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "member"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +350,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "member"],
+    },
   },
 } as const
