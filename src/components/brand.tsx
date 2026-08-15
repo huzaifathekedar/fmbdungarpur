@@ -26,16 +26,17 @@ export function BrandMark({ className }: { className?: string }) {
 
 export function BrandLockup({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-3">
-      <BrandMark />
-      <div className="leading-tight">
+    <div className="flex min-w-0 items-center gap-3">
+      <BrandMark className="size-10 sm:size-11" />
+      <div className="min-w-0 leading-tight">
         <p
           className={cn(
-            "font-display tracking-wide text-primary-foreground",
-            compact ? "text-base" : "text-lg sm:text-xl",
+            "truncate font-display tracking-wide text-primary-foreground",
+            compact ? "text-base" : "text-base sm:text-xl",
           )}
         >
-          Faizul Mawaid il Burhaniyah
+          <span className="sm:hidden">FMB Thali</span>
+          <span className="hidden sm:inline">Faizul Mawaid il Burhaniyah</span>
         </p>
         <p className="text-xs uppercase tracking-[0.18em] text-gold">Daily Thali Management</p>
       </div>
