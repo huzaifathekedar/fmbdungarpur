@@ -46,7 +46,7 @@ export function BrandLockup({ compact = false }: { compact?: boolean }) {
 const navLinkClass =
   "rounded-lg px-3 py-2 text-sm font-medium text-primary-foreground/75 transition-colors hover:bg-white/10 hover:text-primary-foreground";
 
-export function AppHeader({ isAdmin }: { isAdmin?: boolean }) {
+export function AppHeader({ isAdmin }: { isAdmin?: boolean | undefined }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -118,7 +118,13 @@ export function AppHeader({ isAdmin }: { isAdmin?: boolean }) {
   );
 }
 
-export function PageShell({ children, isAdmin }: { children: React.ReactNode; isAdmin?: boolean }) {
+export function PageShell({
+  children,
+  isAdmin,
+}: {
+  children: React.ReactNode;
+  isAdmin?: boolean | undefined;
+}) {
   return (
     <div className="min-h-screen bg-background">
       <AppHeader isAdmin={isAdmin} />
