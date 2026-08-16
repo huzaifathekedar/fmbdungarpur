@@ -1,128 +1,205 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-const mobileSchema = z.object({
-  mobile: z
-    .string()
-    .trim()
-    .transform((v) => v.replace(/\D/g, "").slice(-10))
-    .refine((v) => /^[6-9]\d{9}$/.test(v), { message: "Enter a valid 10-digit Indian mobile number" }),
-});
+const thaliNumber = z
+  .string()
+  .trim()
+  .min(1, "Enter your thali number")
+  .max(12)
+  .transform((v) => v.replace(/\s+/g, "").toUpperCase());
 
-const verifySchema = mobileSchema.extend({
-  code: z
-    .string()
-    .trim()
-    .regex(/^\d{6}$/, { message: "Enter the 6-digit code" }),
-});
+const pin = z
+  .string()
+  .trim()
+  .regex(/^\d{4}$/, "PIN must be exactly 4 digits");
 
-export const requestOtp = createServerFn({ method: "POST" })
-  .inputValidator((data: { mobile: string }) => mobileSchema.parse(data))
-  .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const auth = await import("./auth.server");
+const mobile = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/\D/g, "").slice(-10))
+  .refine((v) => /^[6-9]\d{9}$/.test(v), { message: "Enter a valid 10-digit mobile number" });
 
-    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await supabaseAdmin
-      .from("otp_codes")
-      .select("id", { count: "exact", head: true })
-      .eq("mobile", data.mobile)
-      .gte("created_at", since);
-    if ((count ?? 0) >= 6) {
-      throw new Error("Too many codes requested. Please try again after some time.");
-    }
+const loginSchema = z.object({ thaliNumber, pin });
 
-    const code = auth.generateCode();
-    const { error } = await supabaseAdmin.from("otp_codes").insert({
-      mobile: data.mobile,
-      code_hash: auth.hashCode(data.mobile, code),
-      expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-    });
-    if (error) throw new Error("Could not send the code. Please try again.");
+const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(2, "Please enter the full name").max(80),
+    mobile,
+    area: z.string().trim().max(80).optional().default(""),
+    thaliNumbers: z.array(thaliNumber).min(1, "Add at least one thali number").max(10),
+    pin,
+    confirmPin: pin,
+  })
+  .refine((d) => d.pin === d.confirmPin, { message: "Both PINs must match", path: ["confirmPin"] });
 
-    const delivered = await auth.sendOtpSms(data.mobile, code);
-    return {
-      mobile: data.mobile,
-      demoMode: !delivered,
-      demoCode: delivered ? null : code,
-    };
+type AdminDb = Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"];
+
+async function issueSession(supabaseAdmin: AdminDb, familyId: string, mobileNumber: string) {
+  const auth = await import("./auth.server");
+  const email = auth.syntheticEmail(mobileNumber);
+
+  const created = await supabaseAdmin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: { mobile: mobileNumber },
   });
+  if (created.error && !/already|registered|exists/i.test(created.error.message)) {
+    throw new Error("Could not sign you in. Please try again.");
+  }
 
-export const verifyOtp = createServerFn({ method: "POST" })
-  .inputValidator((data: { mobile: string; code: string }) => verifySchema.parse(data))
+  const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
+  const tokenHash = link.data?.properties?.hashed_token;
+  const userId = link.data?.user?.id ?? created.data?.user?.id;
+  if (link.error || !tokenHash || !userId) throw new Error("Could not sign you in. Please try again.");
+
+  const role = auth.ADMIN_MOBILES.includes(mobileNumber) ? "admin" : "member";
+  await supabaseAdmin
+    .from("user_roles")
+    .upsert({ user_id: userId, role }, { onConflict: "user_id,role", ignoreDuplicates: true });
+
+  await supabaseAdmin.from("families").update({ user_id: userId }).eq("id", familyId);
+
+  return { tokenHash, isAdmin: role === "admin" };
+}
+
+export const signInWithPin = createServerFn({ method: "POST" })
+  .inputValidator((data: { thaliNumber: string; pin: string }) => loginSchema.parse(data))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const auth = await import("./auth.server");
 
-    const { data: rows } = await supabaseAdmin
-      .from("otp_codes")
-      .select("id, code_hash, expires_at, attempts, consumed_at")
-      .eq("mobile", data.mobile)
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1);
+    const { data: thali } = await supabaseAdmin
+      .from("thalis")
+      .select("id, family_id")
+      .eq("thali_number", data.thaliNumber)
+      .maybeSingle();
 
-    const row = rows?.[0];
-    if (!row) throw new Error("No active code. Please request a new one.");
-    if (new Date(row.expires_at).getTime() < Date.now()) {
-      throw new Error("This code has expired. Please request a new one.");
+    const generic = "Thali number or PIN is incorrect.";
+    if (!thali) throw new Error(generic);
+
+    const { data: family } = await supabaseAdmin
+      .from("families")
+      .select("id, mobile, pin_hash, is_disabled, failed_attempts, locked_until")
+      .eq("id", thali.family_id)
+      .maybeSingle();
+    if (!family) throw new Error(generic);
+    if (family.is_disabled) {
+      throw new Error("This account has been disabled. Please contact the FMB committee.");
     }
-    if (row.attempts >= 5) throw new Error("Too many wrong attempts. Please request a new code.");
-    if (row.code_hash !== auth.hashCode(data.mobile, data.code)) {
+    if (!family.pin_hash) {
+      throw new Error("No PIN is set for this thali yet. Please register or contact the FMB committee.");
+    }
+    if (family.locked_until && new Date(family.locked_until).getTime() > Date.now()) {
+      throw new Error("Too many wrong attempts. Please try again after some time.");
+    }
+
+    const ok = await auth.verifyPin(data.pin, family.pin_hash);
+    if (!ok) {
+      const attempts = (family.failed_attempts ?? 0) + 1;
       await supabaseAdmin
-        .from("otp_codes")
-        .update({ attempts: row.attempts + 1 })
-        .eq("id", row.id);
-      throw new Error("Incorrect code. Please check and try again.");
+        .from("families")
+        .update({
+          failed_attempts: attempts,
+          locked_until:
+            attempts >= auth.MAX_FAILED_ATTEMPTS
+              ? new Date(Date.now() + auth.LOCK_MINUTES * 60 * 1000).toISOString()
+              : null,
+        })
+        .eq("id", family.id);
+      throw new Error(
+        attempts >= auth.MAX_FAILED_ATTEMPTS
+          ? `Too many wrong attempts. Please try again after ${auth.LOCK_MINUTES} minutes.`
+          : generic,
+      );
     }
 
     await supabaseAdmin
-      .from("otp_codes")
-      .update({ consumed_at: new Date().toISOString() })
-      .eq("id", row.id);
-
-    const email = auth.syntheticEmail(data.mobile);
-    const created = await supabaseAdmin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      phone_confirm: false,
-      user_metadata: { mobile: data.mobile },
-    });
-    if (created.error && !/already/i.test(created.error.message)) {
-      throw new Error("Could not sign you in. Please try again.");
-    }
-
-    const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
-    const tokenHash = link.data?.properties?.hashed_token;
-    const userId = link.data?.user?.id ?? created.data?.user?.id;
-    if (link.error || !tokenHash || !userId) {
-      throw new Error("Could not sign you in. Please try again.");
-    }
-
-    const role = auth.ADMIN_MOBILES.includes(data.mobile) ? "admin" : "member";
-    await supabaseAdmin.from("user_roles").upsert(
-      { user_id: userId, role },
-      { onConflict: "user_id,role", ignoreDuplicates: true },
-    );
-
-    // Link an existing (or demo) family record to this login account.
-    const { data: family } = await supabaseAdmin
       .from("families")
-      .select("id, user_id")
-      .eq("mobile", data.mobile)
-      .maybeSingle();
-    if (family && !family.user_id) {
-      await supabaseAdmin.from("families").update({ user_id: userId }).eq("id", family.id);
-    }
+      .update({ failed_attempts: 0, locked_until: null })
+      .eq("id", family.id);
 
-    return { tokenHash, isAdmin: role === "admin" };
+    return issueSession(supabaseAdmin, family.id, family.mobile);
   });
 
-export const getDemoCredentials = createServerFn({ method: "GET" }).handler(async () => {
-  const auth = await import("./auth.server");
-  return {
-    demoMode: auth.isDemoOtpMode(),
-    adminMobile: auth.DEMO_ADMIN_MOBILE,
-    familyMobile: auth.DEMO_FAMILY_MOBILE,
-  };
-});
+export const registerWithPin = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      fullName: string;
+      mobile: string;
+      area?: string;
+      thaliNumbers: string[];
+      pin: string;
+      confirmPin: string;
+    }) => registerSchema.parse(data),
+  )
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const auth = await import("./auth.server");
+
+    const numbers = Array.from(new Set(data.thaliNumbers));
+
+    const { data: existingFamily } = await supabaseAdmin
+      .from("families")
+      .select("id, pin_hash")
+      .eq("mobile", data.mobile)
+      .maybeSingle();
+
+    if (existingFamily?.pin_hash) {
+      throw new Error("This mobile number is already registered. Please sign in with your thali number and PIN.");
+    }
+
+    const { data: takenThalis } = await supabaseAdmin
+      .from("thalis")
+      .select("thali_number, family_id")
+      .in("thali_number", numbers);
+
+    const clash = (takenThalis ?? []).find((t) => t.family_id !== existingFamily?.id);
+    if (clash) {
+      throw new Error(
+        `Thali number ${clash.thali_number} is already registered. Please contact the FMB committee.`,
+      );
+    }
+
+    const pinHash = await auth.hashPin(data.pin);
+    let familyId = existingFamily?.id;
+
+    if (familyId) {
+      const { error } = await supabaseAdmin
+        .from("families")
+        .update({
+          full_name: data.fullName,
+          area: data.area || null,
+          pin_hash: pinHash,
+          pin_updated_at: new Date().toISOString(),
+          is_disabled: false,
+          failed_attempts: 0,
+          locked_until: null,
+        })
+        .eq("id", familyId);
+      if (error) throw new Error("Could not complete registration. Please try again.");
+    } else {
+      const { data: inserted, error } = await supabaseAdmin
+        .from("families")
+        .insert({
+          full_name: data.fullName,
+          mobile: data.mobile,
+          area: data.area || null,
+          pin_hash: pinHash,
+          pin_updated_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single();
+      if (error || !inserted) throw new Error("Could not complete registration. Please try again.");
+      familyId = inserted.id;
+    }
+
+    for (const number of numbers) {
+      if ((takenThalis ?? []).some((t) => t.thali_number === number)) continue;
+      const { error } = await supabaseAdmin
+        .from("thalis")
+        .insert({ family_id: familyId, thali_number: number });
+      if (error) throw new Error(`Thali number ${number} could not be added.`);
+    }
+
+    return issueSession(supabaseAdmin, familyId, data.mobile);
+  });
