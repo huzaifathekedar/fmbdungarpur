@@ -89,62 +89,47 @@ export type Database = {
         Row: {
           area: string | null
           created_at: string
+          failed_attempts: number
           full_name: string
           id: string
           is_demo: boolean
+          is_disabled: boolean
+          locked_until: string | null
           mobile: string
+          pin_hash: string | null
+          pin_updated_at: string | null
           updated_at: string
           user_id: string | null
         }
         Insert: {
           area?: string | null
           created_at?: string
+          failed_attempts?: number
           full_name: string
           id?: string
           is_demo?: boolean
+          is_disabled?: boolean
+          locked_until?: string | null
           mobile: string
+          pin_hash?: string | null
+          pin_updated_at?: string | null
           updated_at?: string
           user_id?: string | null
         }
         Update: {
           area?: string | null
           created_at?: string
+          failed_attempts?: number
           full_name?: string
           id?: string
           is_demo?: boolean
+          is_disabled?: boolean
+          locked_until?: string | null
           mobile?: string
+          pin_hash?: string | null
+          pin_updated_at?: string | null
           updated_at?: string
           user_id?: string | null
-        }
-        Relationships: []
-      }
-      otp_codes: {
-        Row: {
-          attempts: number
-          code_hash: string
-          consumed_at: string | null
-          created_at: string
-          expires_at: string
-          id: string
-          mobile: string
-        }
-        Insert: {
-          attempts?: number
-          code_hash: string
-          consumed_at?: string | null
-          created_at?: string
-          expires_at: string
-          id?: string
-          mobile: string
-        }
-        Update: {
-          attempts?: number
-          code_hash?: string
-          consumed_at?: string | null
-          created_at?: string
-          expires_at?: string
-          id?: string
-          mobile?: string
         }
         Relationships: []
       }
