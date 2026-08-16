@@ -2,15 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
-const registerSchema = z.object({
-  fullName: z.string().trim().min(2, "Please enter the full name").max(80),
-  area: z.string().trim().max(80).optional().default(""),
-  thaliNumbers: z
-    .array(z.string().trim().min(1).max(12))
-    .min(1, "Add at least one thali number")
-    .max(10, "You can add up to 10 thali numbers"),
-});
-
 const saveSchema = z.object({
   entries: z
     .array(z.object({ thaliId: z.string().uuid(), required: z.boolean() }))
