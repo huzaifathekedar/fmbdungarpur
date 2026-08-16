@@ -168,9 +168,60 @@ export const getAdminFamilies = createServerFn({ method: "GET" })
 
     const { data } = await supabase
       .from("families")
-      .select("id, full_name, mobile, area, is_demo, user_id, created_at, thalis(id, thali_number, is_active)")
+      .select(
+        "id, full_name, mobile, area, is_demo, user_id, created_at, is_disabled, pin_updated_at, locked_until, thalis(id, thali_number, is_active)",
+      )
       .order("full_name");
     return { families: data ?? [] };
+  });
+
+export const resetFamilyPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { familyId: string; newPin: string }) =>
+    z
+      .object({
+        familyId: z.string().uuid(),
+        newPin: z.string().trim().regex(/^\d{4}$/, "PIN must be exactly 4 digits"),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const h = await import("../lib/thali.server");
+    const { supabase, userId } = context;
+    await h.assertAdmin(supabase, userId);
+
+    const auth = await import("../lib/auth.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("families")
+      .update({
+        pin_hash: await auth.hashPin(data.newPin),
+        pin_updated_at: new Date().toISOString(),
+        failed_attempts: 0,
+        locked_until: null,
+      })
+      .eq("id", data.familyId);
+    if (error) throw new Error("Could not reset the PIN.");
+    return { ok: true };
+  });
+
+export const setFamilyDisabled = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { familyId: string; disabled: boolean }) =>
+    z.object({ familyId: z.string().uuid(), disabled: z.boolean() }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const h = await import("../lib/thali.server");
+    const { supabase, userId } = context;
+    await h.assertAdmin(supabase, userId);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("families")
+      .update({ is_disabled: data.disabled, failed_attempts: 0, locked_until: null })
+      .eq("id", data.familyId);
+    if (error) throw new Error("Could not update this account.");
+    return { ok: true };
   });
 
 export const saveFamily = createServerFn({ method: "POST" })

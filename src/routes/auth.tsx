@@ -13,12 +13,12 @@ export const Route = createFileRoute("/auth")({
       {
         name: "description",
         content:
-          "Sign in with your mobile number to confirm today's Faizul Mawaid il Burhaniyah thali for your family in Dungarpur.",
+          "Sign in with your thali number and 4-digit PIN to confirm today's Faizul Mawaid il Burhaniyah thali for your family in Dungarpur.",
       },
       { property: "og:title", content: "Sign in · FMB Daily Thali Management" },
       {
         property: "og:description",
-        content: "Mobile OTP sign-in for registered FMB thali families of Dungarpur.",
+        content: "Thali number and PIN sign-in for registered FMB thali families of Dungarpur.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

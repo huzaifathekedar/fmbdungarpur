@@ -1,191 +1,300 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowLeft, Loader2, ShieldCheck, Smartphone } from "lucide-react";
+import { Hash, KeyRound, Loader2, LogIn, Plus, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { supabase } from "@/integrations/supabase/client";
-import { getDemoCredentials, requestOtp, verifyOtp } from "@/lib/auth.functions";
-import { normalizeMobile } from "@/lib/time";
+import { registerWithPin, signInWithPin } from "@/lib/auth.functions";
+
+const digitsOnly = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+
+function PinInput({
+  id,
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  hint?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id} className="text-base">
+        {label}
+      </Label>
+      <div className="relative">
+        <KeyRound className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={id}
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={4}
+          placeholder="••••"
+          value={value}
+          onChange={(e) => onChange(digitsOnly(e.target.value, 4))}
+          className="h-14 pl-11 text-2xl tracking-[0.5em]"
+        />
+      </div>
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
 
 export function SignInCard() {
   const navigate = useNavigate();
-  const askOtp = useServerFn(requestOtp);
-  const confirmOtp = useServerFn(verifyOtp);
+  const login = useServerFn(signInWithPin);
+  const register = useServerFn(registerWithPin);
 
-  const [step, setStep] = useState<"mobile" | "code">("mobile");
-  const [mobile, setMobile] = useState("");
-  const [code, setCode] = useState("");
-  const [demoCode, setDemoCode] = useState<string | null>(null);
+  const [mode, setMode] = useState<"login" | "register">("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const demo = useQuery({ queryKey: ["demo-credentials"], queryFn: () => getDemoCredentials() });
+  const [thali, setThali] = useState("");
+  const [pin, setPin] = useState("");
 
-  async function handleRequest(target?: string) {
-    const value = normalizeMobile(target ?? mobile);
+  const [fullName, setFullName] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [area, setArea] = useState("");
+  const [numbers, setNumbers] = useState<string[]>([""]);
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+
+  async function finish(res: { tokenHash: string; isAdmin: boolean }, message: string) {
+    const { error: sessionError } = await supabase.auth.verifyOtp({
+      token_hash: res.tokenHash,
+      type: "email",
+    });
+    if (sessionError) throw new Error(sessionError.message);
+    toast.success(message);
+    navigate({ to: res.isAdmin ? "/admin" : "/today", replace: true });
+  }
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
-    if (!/^[6-9]\d{9}$/.test(value)) {
-      setError("Please enter a valid 10-digit mobile number.");
-      return;
-    }
+    if (!thali.trim()) return setError("Please enter your thali number.");
+    if (pin.length !== 4) return setError("Please enter your 4-digit PIN.");
     setBusy(true);
     try {
-      const res = await askOtp({ data: { mobile: value } });
-      setMobile(value);
-      setDemoCode(res.demoCode);
-      setCode("");
-      setStep("code");
-      toast.success(res.demoMode ? "Demo code generated" : "Code sent by SMS");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the code.");
-    } finally {
+      await finish(await login({ data: { thaliNumber: thali.trim(), pin } }), "Welcome back");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign you in.");
       setBusy(false);
     }
   }
 
-  async function handleVerify(value: string) {
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
+    const cleaned = numbers.map((n) => n.trim()).filter(Boolean);
+    if (fullName.trim().length < 2) return setError("Please enter your full name.");
+    if (!/^[6-9]\d{9}$/.test(mobile)) return setError("Please enter a valid 10-digit mobile number.");
+    if (!cleaned.length) return setError("Please add at least one thali number.");
+    if (newPin.length !== 4) return setError("Please choose a 4-digit PIN.");
+    if (newPin !== confirmPin) return setError("Both PINs must match.");
     setBusy(true);
     try {
-      const res = await confirmOtp({ data: { mobile, code: value } });
-      const { error: sessionError } = await supabase.auth.verifyOtp({
-        token_hash: res.tokenHash,
-        type: "email",
+      const res = await register({
+        data: {
+          fullName: fullName.trim(),
+          mobile,
+          area: area.trim(),
+          thaliNumbers: cleaned,
+          pin: newPin,
+          confirmPin,
+        },
       });
-      if (sessionError) throw new Error(sessionError.message);
-      toast.success("Welcome back");
-      navigate({ to: res.isAdmin ? "/admin" : "/today", replace: true });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not verify the code.");
+      await finish(res, "Registration complete");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not complete registration.");
       setBusy(false);
     }
   }
 
   return (
     <div className="surface-card w-full max-w-md p-6 sm:p-8">
-      {step === "mobile" ? (
-        <>
-          <div className="mb-6">
+      <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+        {(["login", "register"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => {
+              setMode(m);
+              setError(null);
+            }}
+            className={
+              "h-11 rounded-lg text-sm font-semibold transition-colors " +
+              (mode === m ? "bg-card text-foreground shadow-[var(--shadow-soft)]" : "text-muted-foreground")
+            }
+          >
+            {m === "login" ? "Sign in" : "New registration"}
+          </button>
+        ))}
+      </div>
+
+      {mode === "login" ? (
+        <form className="space-y-5" onSubmit={handleLogin}>
+          <div>
             <h2 className="font-display text-2xl text-foreground">Sign in</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Enter your registered mobile number. We will send a one-time code.
+              Enter your thali number and your 4-digit PIN.
             </p>
           </div>
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleRequest();
-            }}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="mobile" className="text-sm">
-                Mobile number
-              </Label>
-              <div className="relative">
-                <Smartphone className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-                <span className="pointer-events-none absolute left-10 top-1/2 -translate-y-1/2 text-base text-muted-foreground">
-                  +91
-                </span>
-                <Input
-                  id="mobile"
-                  inputMode="numeric"
-                  autoComplete="tel"
-                  maxLength={10}
-                  placeholder="98290 10001"
-                  value={mobile}
-                  onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  className="h-14 pl-[4.5rem] text-lg tracking-wide"
-                />
-              </div>
-            </div>
-            {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
-            <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy}>
-              {busy ? <Loader2 className="size-5 animate-spin" /> : null}
-              Send one-time code
-            </Button>
-          </form>
-        </>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={() => setStep("mobile")}
-            className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" /> Change number
-          </button>
-          <h2 className="font-display text-2xl text-foreground">Enter the code</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Sent to +91 {mobile.slice(0, 5)} {mobile.slice(5)}
-          </p>
-          <div className="my-6 flex justify-center">
-            <InputOTP
-              maxLength={6}
-              value={code}
-              onChange={(v) => {
-                setCode(v);
-                if (v.length === 6) void handleVerify(v);
-              }}
-            >
-              <InputOTPGroup>
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <InputOTPSlot key={i} index={i} className="size-12 text-lg" />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          </div>
-          {demoCode ? (
-            <div className="mb-4 rounded-lg border border-gold/40 bg-gold-soft/40 p-3 text-center text-sm">
-              <p className="font-semibold text-foreground">Demo mode — no SMS gateway connected</p>
-              <p className="text-muted-foreground">
-                Your one-time code is <span className="font-mono text-lg font-bold text-foreground">{demoCode}</span>
-              </p>
-            </div>
-          ) : null}
-          {error ? <p className="mb-3 text-center text-sm font-medium text-destructive">{error}</p> : null}
-          <Button
-            className="h-14 w-full text-base"
-            size="lg"
-            disabled={busy || code.length !== 6}
-            onClick={() => void handleVerify(code)}
-          >
-            {busy ? <Loader2 className="size-5 animate-spin" /> : <ShieldCheck className="size-5" />}
-            Verify and continue
-          </Button>
-          <button
-            type="button"
-            className="mt-4 w-full text-sm text-muted-foreground underline-offset-4 hover:underline"
-            onClick={() => void handleRequest(mobile)}
-            disabled={busy}
-          >
-            Resend code
-          </button>
-        </>
-      )}
 
-      {demo.data?.demoMode && step === "mobile" ? (
-        <div className="mt-6 rounded-lg border border-dashed border-gold/50 bg-gold-soft/25 p-4 text-sm">
-          <p className="font-semibold text-foreground">Demo accounts</p>
-          <p className="mt-1 text-muted-foreground">
-            This preview has no live SMS gateway, so the code is shown on screen.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => void handleRequest(demo.data.familyMobile)}>
-              Family · {demo.data.familyMobile}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void handleRequest(demo.data.adminMobile)}>
-              Committee · {demo.data.adminMobile}
-            </Button>
+          <div className="space-y-2">
+            <Label htmlFor="thali" className="text-base">
+              Thali number
+            </Label>
+            <div className="relative">
+              <Hash className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="thali"
+                inputMode="numeric"
+                autoComplete="username"
+                maxLength={12}
+                placeholder="e.g. 125"
+                value={thali}
+                onChange={(e) => setThali(e.target.value)}
+                className="h-14 pl-11 text-xl tracking-wide"
+              />
+            </div>
           </div>
-        </div>
-      ) : null}
+
+          <PinInput id="pin" label="4-digit PIN" value={pin} onChange={setPin} />
+
+          {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+
+          <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy}>
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <LogIn className="size-5" />}
+            Login
+          </Button>
+
+          <p className="text-center text-sm text-muted-foreground">
+            Forgot PIN? Please contact the FMB committee.
+          </p>
+        </form>
+      ) : (
+        <form className="space-y-5" onSubmit={handleRegister}>
+          <div>
+            <h2 className="font-display text-2xl text-foreground">New registration</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              One-time setup. No SMS or code is needed.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="name" className="text-base">
+              Full name (head of family)
+            </Label>
+            <Input
+              id="name"
+              value={fullName}
+              maxLength={80}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="e.g. Mustafa Bhai Saifuddin"
+              className="h-14 text-base"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="mobile" className="text-base">
+              Mobile number
+            </Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-muted-foreground">
+                +91
+              </span>
+              <Input
+                id="mobile"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={10}
+                placeholder="98290 10001"
+                value={mobile}
+                onChange={(e) => setMobile(digitsOnly(e.target.value, 10))}
+                className="h-14 pl-14 text-lg tracking-wide"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="area" className="text-base">
+              Mohallah / area (optional)
+            </Label>
+            <Input
+              id="area"
+              value={area}
+              maxLength={80}
+              onChange={(e) => setArea(e.target.value)}
+              placeholder="e.g. Bohrawad"
+              className="h-14 text-base"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label className="text-base">Thali number(s)</Label>
+            <p className="text-xs text-muted-foreground">
+              Add every thali number of your family, for example 125, 126, 127.
+            </p>
+            {numbers.map((value, index) => (
+              <div key={index} className="flex gap-2">
+                <Input
+                  value={value}
+                  inputMode="numeric"
+                  maxLength={12}
+                  placeholder={`Thali number ${index + 1}`}
+                  onChange={(e) =>
+                    setNumbers((prev) => prev.map((v, i) => (i === index ? e.target.value : v)))
+                  }
+                  className="h-14 text-base"
+                />
+                {numbers.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-14"
+                    aria-label="Remove thali number"
+                    onClick={() => setNumbers((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+            {numbers.length < 10 ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setNumbers((p) => [...p, ""])}>
+                <Plus className="size-4" /> Add another thali
+              </Button>
+            ) : null}
+          </div>
+
+          <PinInput
+            id="new-pin"
+            label="Choose a 4-digit PIN"
+            value={newPin}
+            onChange={setNewPin}
+            hint="You will use this PIN every time you sign in. Please remember it."
+          />
+          <PinInput id="confirm-pin" label="Confirm PIN" value={confirmPin} onChange={setConfirmPin} />
+
+          {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+
+          <Button type="submit" size="lg" className="h-14 w-full text-base" disabled={busy}>
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <UserPlus className="size-5" />}
+            Register and continue
+          </Button>
+        </form>
+      )}
     </div>
   );
 }
