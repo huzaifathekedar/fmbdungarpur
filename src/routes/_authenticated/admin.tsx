@@ -472,6 +472,7 @@ type FamilyRow = {
   user_id: string | null;
   is_disabled: boolean;
   pin_updated_at: string | null;
+  is_admin?: boolean;
   thalis: { id: string; thali_number: string; is_active: boolean }[];
 };
 
@@ -481,6 +482,7 @@ function Families() {
   const remove = useServerFn(deleteFamily);
   const resetPin = useServerFn(resetFamilyPin);
   const toggleDisabled = useServerFn(setFamilyDisabled);
+  const toggleAdmin = useServerFn(setFamilyAdmin);
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["admin-families"], queryFn: () => fetchFamilies(), retry: false });
 
@@ -554,6 +556,15 @@ function Families() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update the account"),
   });
 
+  const adminMutation = useMutation({
+    mutationFn: (vars: { familyId: string; isAdmin: boolean }) => toggleAdmin({ data: vars }),
+    onSuccess: async (_d, vars) => {
+      toast.success(vars.isAdmin ? "Committee access granted" : "Committee access removed");
+      await queryClient.invalidateQueries({ queryKey: ["admin-families"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update committee access"),
+  });
+
   if (query.isLoading) return <LoadingState label="Loading families…" />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
 
@@ -595,6 +606,7 @@ function Families() {
                 <TableHead className="hidden sm:table-cell">Mobile</TableHead>
                 <TableHead>Thalis</TableHead>
                 <TableHead className="hidden md:table-cell">Account</TableHead>
+                <TableHead className="hidden lg:table-cell">Committee</TableHead>
                 <TableHead className="w-40 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -629,6 +641,23 @@ function Families() {
                           disableMutation.mutate({ familyId: f.id, disabled: !checked })
                         }
                       />
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={!!f.is_admin}
+                        disabled={!f.user_id || adminMutation.isPending}
+                        aria-label={f.is_admin ? "Remove committee access" : "Grant committee access"}
+                        onCheckedChange={(checked) =>
+                          adminMutation.mutate({ familyId: f.id, isAdmin: checked })
+                        }
+                      />
+                      {f.is_admin ? (
+                        <Badge variant="secondary">Admin</Badge>
+                      ) : !f.user_id ? (
+                        <span className="text-xs text-muted-foreground">Not registered</span>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
