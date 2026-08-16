@@ -75,53 +75,6 @@ export const getMyDay = createServerFn({ method: "GET" })
     };
   });
 
-export const registerFamily = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data: { fullName: string; area?: string; thaliNumbers: string[] }) =>
-    registerSchema.parse(data),
-  )
-  .handler(async ({ data, context }) => {
-    const h = await import("./thali.server");
-    const { supabase, userId, claims } = context;
-    const mobile = h.mobileFromClaims(claims);
-    if (!mobile) throw new Error("Your account is missing a mobile number.");
-
-    const { data: existing } = await supabase
-      .from("families")
-      .select("id")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    let familyId = existing?.id;
-    if (!familyId) {
-      const { data: inserted, error } = await supabase
-        .from("families")
-        .insert({ user_id: userId, full_name: data.fullName, mobile, area: data.area || null })
-        .select("id")
-        .single();
-      if (error) throw new Error("Could not save your details. This mobile may already be registered.");
-      familyId = inserted.id;
-    } else {
-      await supabase
-        .from("families")
-        .update({ full_name: data.fullName, area: data.area || null })
-        .eq("id", familyId);
-    }
-
-    const unique = Array.from(new Set(data.thaliNumbers.map((n) => n.trim()).filter(Boolean)));
-    for (const number of unique) {
-      const { error } = await supabase
-        .from("thalis")
-        .insert({ family_id: familyId, thali_number: number });
-      if (error && !/duplicate key/i.test(error.message)) {
-        throw new Error(`Thali number ${number} could not be added.`);
-      }
-      if (error) throw new Error(`Thali number ${number} is already registered to another family.`);
-    }
-
-    return { ok: true, familyId };
-  });
-
 export const saveMyResponses = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: { entries: { thaliId: string; required: boolean }[] }) => saveSchema.parse(data))
