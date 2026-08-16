@@ -6,7 +6,6 @@ import { CalendarDays, Check, ChefHat, Clock, Loader2, ShieldAlert, X } from "lu
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/brand";
-import { RegistrationForm } from "@/components/registration-form";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -101,7 +100,13 @@ function TodayPage() {
   if (!day.registered) {
     return (
       <PageShell isAdmin={day.isAdmin}>
-        <RegistrationForm mobile={day.mobile} />
+        <div className="surface-card mx-auto w-full max-w-xl p-6 text-center sm:p-8">
+          <h1 className="font-display text-2xl text-foreground">No thali linked to this account</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Your account is not linked to any thali number yet. Please contact the FMB committee to have your
+            thali numbers added.
+          </p>
+        </div>
       </PageShell>
     );
   }
