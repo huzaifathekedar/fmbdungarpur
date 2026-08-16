@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Printer, Search, Trash2, UserPlus } from "lucide-react";
+import { Download, KeyRound, Pencil, Printer, Search, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageShell } from "@/components/brand";
@@ -35,8 +35,10 @@ import {
   getAdminDay,
   getAdminFamilies,
   getAdminHistory,
+  resetFamilyPin,
   saveDaySetting,
   saveFamily,
+  setFamilyDisabled,
 } from "@/lib/admin.functions";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatLongDate, formatStamp, formatTime12, istToday } from "@/lib/time";
@@ -468,6 +470,8 @@ type FamilyRow = {
   area: string | null;
   is_demo: boolean;
   user_id: string | null;
+  is_disabled: boolean;
+  pin_updated_at: string | null;
   thalis: { id: string; thali_number: string; is_active: boolean }[];
 };
 
@@ -475,6 +479,8 @@ function Families() {
   const fetchFamilies = useServerFn(getAdminFamilies);
   const persist = useServerFn(saveFamily);
   const remove = useServerFn(deleteFamily);
+  const resetPin = useServerFn(resetFamilyPin);
+  const toggleDisabled = useServerFn(setFamilyDisabled);
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["admin-families"], queryFn: () => fetchFamilies(), retry: false });
 
@@ -485,6 +491,8 @@ function Families() {
   const [area, setArea] = useState("");
   const [thaliNumbers, setThaliNumbers] = useState("");
   const [search, setSearch] = useState("");
+  const [pinTarget, setPinTarget] = useState<FamilyRow | null>(null);
+  const [newPin, setNewPin] = useState("");
 
   function openDialog(family: FamilyRow | null) {
     setEditing(family);
@@ -524,6 +532,26 @@ function Families() {
       await queryClient.invalidateQueries();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not remove"),
+  });
+
+  const pinMutation = useMutation({
+    mutationFn: (vars: { familyId: string; newPin: string }) => resetPin({ data: vars }),
+    onSuccess: async () => {
+      toast.success("PIN reset. Share the new PIN with the family.");
+      setPinTarget(null);
+      setNewPin("");
+      await queryClient.invalidateQueries({ queryKey: ["admin-families"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not reset the PIN"),
+  });
+
+  const disableMutation = useMutation({
+    mutationFn: (vars: { familyId: string; disabled: boolean }) => toggleDisabled({ data: vars }),
+    onSuccess: async (_d, vars) => {
+      toast.success(vars.disabled ? "Account disabled" : "Account enabled");
+      await queryClient.invalidateQueries({ queryKey: ["admin-families"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update the account"),
   });
 
   if (query.isLoading) return <LoadingState label="Loading families…" />;
@@ -567,7 +595,7 @@ function Families() {
                 <TableHead className="hidden sm:table-cell">Mobile</TableHead>
                 <TableHead>Thalis</TableHead>
                 <TableHead className="hidden md:table-cell">Account</TableHead>
-                <TableHead className="w-24 text-right">Actions</TableHead>
+                <TableHead className="w-40 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -587,13 +615,34 @@ function Families() {
                     {f.thalis.map((t) => `#${t.thali_number}`).join(", ") || "—"}
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {f.user_id ? (
-                      <Badge variant="secondary">Signed up</Badge>
-                    ) : (
-                      <Badge variant="outline">Not yet</Badge>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {f.pin_updated_at ? (
+                        <Badge variant="secondary">PIN set</Badge>
+                      ) : (
+                        <Badge variant="outline">No PIN</Badge>
+                      )}
+                      {f.is_disabled ? <Badge variant="destructive">Disabled</Badge> : null}
+                      <Switch
+                        checked={!f.is_disabled}
+                        aria-label={f.is_disabled ? "Enable account" : "Disable account"}
+                        onCheckedChange={(checked) =>
+                          disableMutation.mutate({ familyId: f.id, disabled: !checked })
+                        }
+                      />
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Reset PIN"
+                      onClick={() => {
+                        setPinTarget(f);
+                        setNewPin("");
+                      }}
+                    >
+                      <KeyRound className="size-4" />
+                    </Button>
                     <Button variant="ghost" size="icon" aria-label="Edit" onClick={() => openDialog(f)}>
                       <Pencil className="size-4" />
                     </Button>
@@ -656,6 +705,43 @@ function Families() {
             </Button>
             <Button disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
               Save family
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pinTarget !== null} onOpenChange={(o) => !o && setPinTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-display">Reset PIN</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Set a new 4-digit PIN for <span className="font-medium text-foreground">{pinTarget?.full_name}</span>.
+              The old PIN is never shown to anyone. Share the new PIN with the family in person.
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="reset-pin">New 4-digit PIN</Label>
+              <Input
+                id="reset-pin"
+                inputMode="numeric"
+                maxLength={4}
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                className="h-12 text-xl tracking-[0.4em]"
+                placeholder="0000"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPinTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={pinMutation.isPending || newPin.length !== 4}
+              onClick={() => pinTarget && pinMutation.mutate({ familyId: pinTarget.id, newPin })}
+            >
+              Reset PIN
             </Button>
           </DialogFooter>
         </DialogContent>
