@@ -39,6 +39,7 @@ import {
   saveDaySetting,
   saveFamily,
   setFamilyDisabled,
+  setFamilyAdmin,
 } from "@/lib/admin.functions";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatLongDate, formatStamp, formatTime12, istToday } from "@/lib/time";
