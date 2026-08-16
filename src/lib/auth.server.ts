@@ -3,7 +3,9 @@
  * PINs are stored only as PBKDF2-SHA256 hashes with a random per-account salt.
  */
 
-const PBKDF2_ITERATIONS = 150_000;
+// Workers' WebCrypto caps PBKDF2 at 100k iterations.
+const PBKDF2_ITERATIONS = 100_000;
+const MAX_ITERATIONS = 100_000;
 
 function toHex(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer))
@@ -17,7 +19,7 @@ async function derive(pin: string, saltHex: string, iterations: number): Promise
     "deriveBits",
   ]);
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    { name: "PBKDF2", salt, iterations: Math.min(iterations, MAX_ITERATIONS), hash: "SHA-256" },
     key,
     256,
   );
