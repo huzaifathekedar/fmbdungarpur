@@ -6,6 +6,7 @@ import { SignInCard } from "@/components/sign-in-card";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth")({
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Sign in · FMB Daily Thali · Dungarpur" },
