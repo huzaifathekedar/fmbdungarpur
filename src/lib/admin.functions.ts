@@ -172,7 +172,48 @@ export const getAdminFamilies = createServerFn({ method: "GET" })
         "id, full_name, mobile, area, is_demo, user_id, created_at, is_disabled, pin_updated_at, locked_until, thalis(id, thali_number, is_active)",
       )
       .order("full_name");
-    return { families: data ?? [] };
+    const { data: roles } = await supabase.from("user_roles").select("user_id, role").eq("role", "admin");
+    const adminIds = new Set((roles ?? []).map((r) => r.user_id));
+    return {
+      families: (data ?? []).map((f) => ({ ...f, is_admin: !!f.user_id && adminIds.has(f.user_id) })),
+    };
+  });
+
+export const setFamilyAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { familyId: string; isAdmin: boolean }) =>
+    z.object({ familyId: z.string().uuid(), isAdmin: z.boolean() }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const h = await import("../lib/thali.server");
+    const { supabase, userId } = context;
+    await h.assertAdmin(supabase, userId);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: fam } = await supabaseAdmin
+      .from("families")
+      .select("user_id")
+      .eq("id", data.familyId)
+      .maybeSingle();
+    if (!fam?.user_id) throw new Error("This family has not registered a login yet.");
+    if (fam.user_id === userId && !data.isAdmin) {
+      throw new Error("You cannot remove your own committee access.");
+    }
+
+    if (data.isAdmin) {
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .upsert({ user_id: fam.user_id, role: "admin" }, { onConflict: "user_id,role" });
+      if (error) throw new Error("Could not grant committee access.");
+    } else {
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", fam.user_id)
+        .eq("role", "admin");
+      if (error) throw new Error("Could not remove committee access.");
+    }
+    return { ok: true };
   });
 
 export const resetFamilyPin = createServerFn({ method: "POST" })
