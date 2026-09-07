@@ -5,24 +5,16 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import netlify from "@netlify/vite-plugin-tanstack-start";
 
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
     server: { entry: "server" },
   },
-  // @lovable.dev/vite-tanstack-config only pins these output paths when it detects a Lovable
-  // sandbox. On Netlify's build servers that detection is false, so nitro fell back to its own
-  // cloudflare-module defaults and wrote the client bundle to `dist/` instead of `dist/client`,
-  // which didn't match the publish directory configured in the Netlify UI. Pinning them
-  // unconditionally keeps the output layout stable across environments.
-  nitro: {
-    preset: "cloudflare-module",
-    output: {
-      dir: "dist",
-      serverDir: "dist/server",
-      publicDir: "dist/client",
-    },
+  // Official Netlify plugin for TanStack Start: it builds the server entry into a Netlify
+  // function and emits the client assets for the `dist/client` publish directory.
+  vite: {
+    plugins: [netlify()],
   },
 });
