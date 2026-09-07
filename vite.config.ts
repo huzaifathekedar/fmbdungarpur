@@ -11,4 +11,7 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     server: { entry: "server" },
   },
+  // Target Vercel for self-hosted builds. Inside Lovable, LOVABLE_NITRO_PRESET
+  // pins the preset, so this only applies to the Vercel/GitHub build.
+  nitro: { preset: "vercel" },
 });
