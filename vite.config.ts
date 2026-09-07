@@ -12,4 +12,17 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // @lovable.dev/vite-tanstack-config only pins these output paths when it detects a Lovable
+  // sandbox. On Netlify's build servers that detection is false, so nitro fell back to its own
+  // cloudflare-module defaults and wrote the client bundle to `dist/` instead of `dist/client`,
+  // which didn't match the publish directory configured in the Netlify UI. Pinning them
+  // unconditionally keeps the output layout stable across environments.
+  nitro: {
+    preset: "cloudflare-module",
+    output: {
+      dir: "dist",
+      serverDir: "dist/server",
+      publicDir: "dist/client",
+    },
+  },
 });
