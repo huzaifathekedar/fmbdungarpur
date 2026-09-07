@@ -32,8 +32,8 @@ export const Route = createFileRoute("/")({
 const points = [
   {
     icon: Smartphone,
-    title: "Mobile number sign-in",
-    body: "No passwords. Sign in with your registered mobile number and a one-time code.",
+    title: "Thali number sign-in",
+    body: "No SMS, no codes. Sign in with your thali number and your 4-digit PIN.",
   },
   {
     icon: CalendarCheck,
@@ -89,7 +89,7 @@ function Landing() {
             <div className="mt-8 flex flex-wrap gap-3">
               <Button size="lg" variant="secondary" className="h-13 px-7 text-base" asChild>
                 <Link to={signedIn ? "/today" : "/auth"}>
-                  {signedIn ? "Go to today's thali" : "Sign in with mobile number"}
+                  {signedIn ? "Go to today's thali" : "Sign in with thali number"}
                 </Link>
               </Button>
             </div>

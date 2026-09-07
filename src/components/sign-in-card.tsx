@@ -7,10 +7,19 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { registerWithPin, signInWithPin } from "@/lib/auth.functions";
 
 const digitsOnly = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+
+const MOHALLAS = ["Safiee Mohalla", "Najmi Mohalla", "Badri Mohalla"] as const;
 
 function PinInput({
   id,
@@ -230,14 +239,18 @@ export function SignInCard() {
             <Label htmlFor="area" className="text-base">
               Mohallah / area (optional)
             </Label>
-            <Input
-              id="area"
-              value={area}
-              maxLength={80}
-              onChange={(e) => setArea(e.target.value)}
-              placeholder="e.g. Bohrawad"
-              className="h-14 text-base"
-            />
+            <Select value={area} onValueChange={setArea}>
+              <SelectTrigger id="area" className="h-14 text-base">
+                <SelectValue placeholder="Select your mohalla" />
+              </SelectTrigger>
+              <SelectContent>
+                {MOHALLAS.map((m) => (
+                  <SelectItem key={m} value={m} className="text-base">
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-2">
