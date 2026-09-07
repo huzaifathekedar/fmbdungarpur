@@ -5,16 +5,10 @@
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
-import netlify from "@netlify/vite-plugin-tanstack-start";
 
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     server: { entry: "server" },
-  },
-  // Official Netlify plugin for TanStack Start: it builds the server entry into a Netlify
-  // function and emits the client assets for the `dist/client` publish directory.
-  vite: {
-    plugins: [netlify()],
   },
 });
